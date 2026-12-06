@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/evidence"
-	"github.com/Autumn-27/artex/report"
+	"github.com/francesko004/AlbTik-Secutity/db"
+	"github.com/francesko004/AlbTik-Secutity/evidence"
+	"github.com/francesko004/AlbTik-Secutity/report"
 )
 
 func writeFindingsEvidenceZip(out io.Writer, findings []*db.DBFinding, stage string, now time.Time) error {

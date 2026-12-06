@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/evidence"
-	"github.com/Autumn-27/artex/server/perm"
+	"github.com/francesko004/AlbTik-Secutity/agent"
+	"github.com/francesko004/AlbTik-Secutity/db"
+	"github.com/francesko004/AlbTik-Secutity/evidence"
+	"github.com/francesko004/AlbTik-Secutity/server/perm"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

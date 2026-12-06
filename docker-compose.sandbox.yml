@@ -1,4 +1,4 @@
-# ARTEX sandbox compatibility overlay.
+# ALBTIK sandbox compatibility overlay.
 #
 # Since 0.7.1 the runner, worker and egress proxy are part of
 # docker-compose.yml and docker-compose.ghcr.yml, so a plain
@@ -7,75 +7,75 @@
 # it is no longer required.
 #
 # Security boundary:
-# - artex (panel): holds DB credentials, keys, LLM keys; never mounts docker.sock;
-#   routes every agent execution to artex-runner over internal runner-net.
-# - artex-runner: ONLY service mounting /var/run/docker.sock; listens on :8789 on
-#   runner-net only; requires Authorization: Bearer $ARTEX_RUNNER_TOKEN.
-# - artex-worker / artex-egress-proxy: built via compose, instantiated per task by
-#   artex-runner on an isolated internal: true network artex-task-<id>.
+# - albtik (panel): holds DB credentials, keys, LLM keys; never mounts docker.sock;
+#   routes every agent execution to albtik-runner over internal runner-net.
+# - albtik-runner: ONLY service mounting /var/run/docker.sock; listens on :8789 on
+#   runner-net only; requires Authorization: Bearer $ALBTIK_RUNNER_TOKEN.
+# - albtik-worker / albtik-egress-proxy: built via compose, instantiated per task by
+#   albtik-runner on an isolated internal: true network albtik-task-<id>.
 services:
-  artex:
+  albtik:
     networks:
       - default
       - runner-net
     depends_on:
-      artex-runner:
+      albtik-runner:
         condition: service_healthy
     environment:
-      ARTEX_SANDBOX: ${ARTEX_SANDBOX:-required}
-      ARTEX_RUNNER_URL: ${ARTEX_RUNNER_URL:-http://artex-runner:8789}
-      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
+      ALBTIK_SANDBOX: ${ALBTIK_SANDBOX:-required}
+      ALBTIK_RUNNER_URL: ${ALBTIK_RUNNER_URL:-http://albtik-runner:8789}
+      ALBTIK_RUNNER_TOKEN: ${ALBTIK_RUNNER_TOKEN:?Please set ALBTIK_RUNNER_TOKEN in .env}
 
-  artex-runner:
+  albtik-runner:
     build:
       context: .
       dockerfile: Dockerfile.runner
-    image: artex-runner:local
+    image: albtik-runner:local
     networks:
       - runner-net
     volumes:
       # Only the host side of the engine socket is configurable (rootless Podman
       # exposes it under XDG_RUNTIME_DIR, issue #742). The in-container path stays
       # fixed so every deployment dials the same socket from inside the runner.
-      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - ${ALBTIK_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       - ./data/tasks:/app/data/tasks
       - ./data/egress-audit:/app/data/egress-audit
     environment:
       DOCKER_SOCK: /var/run/docker.sock
-      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
-      ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
-      ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
-      ARTEX_WORKSPACE_ROOT: /app/data/tasks
-      ARTEX_HOST_WORKSPACE_ROOT: ${ARTEX_HOST_WORKSPACE_ROOT:-./data/tasks}
-      ARTEX_AUDIT_ROOT: /app/data/egress-audit
-      ARTEX_HOST_AUDIT_ROOT: ${ARTEX_HOST_AUDIT_ROOT:-./data/egress-audit}
-      ARTEX_TASK_NET_PREFIX: ${ARTEX_TASK_NET_PREFIX:-artex-task-}
-      ARTEX_EGRESS_NET: ${ARTEX_EGRESS_NET:-egress-net}
-      ARTEX_TASK_DNS: ${ARTEX_TASK_DNS:-}
+      ALBTIK_RUNNER_TOKEN: ${ALBTIK_RUNNER_TOKEN:?Please set ALBTIK_RUNNER_TOKEN in .env}
+      ALBTIK_WORKER_IMAGE: ${ALBTIK_WORKER_IMAGE:-albtik-worker:local}
+      ALBTIK_EGRESS_PROXY_IMAGE: ${ALBTIK_EGRESS_PROXY_IMAGE:-albtik-egress-proxy:local}
+      ALBTIK_WORKSPACE_ROOT: /app/data/tasks
+      ALBTIK_HOST_WORKSPACE_ROOT: ${ALBTIK_HOST_WORKSPACE_ROOT:-./data/tasks}
+      ALBTIK_AUDIT_ROOT: /app/data/egress-audit
+      ALBTIK_HOST_AUDIT_ROOT: ${ALBTIK_HOST_AUDIT_ROOT:-./data/egress-audit}
+      ALBTIK_TASK_NET_PREFIX: ${ALBTIK_TASK_NET_PREFIX:-albtik-task-}
+      ALBTIK_EGRESS_NET: ${ALBTIK_EGRESS_NET:-egress-net}
+      ALBTIK_TASK_DNS: ${ALBTIK_TASK_DNS:-}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ARTEX_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
+      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ALBTIK_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
       interval: 5s
       timeout: 3s
       retries: 10
     restart: unless-stopped
 
-  artex-worker:
+  albtik-worker:
     build:
       context: .
       dockerfile: Dockerfile.worker
-    image: artex-worker:local
+    image: albtik-worker:local
     profiles: ["build-only"]
 
-  artex-egress-proxy:
+  albtik-egress-proxy:
     build:
       context: .
       dockerfile: Dockerfile.egress-proxy
-    image: artex-egress-proxy:local
+    image: albtik-egress-proxy:local
     profiles: ["build-only"]
 
 networks:
   runner-net:
     internal: true
   egress-net:
-    name: ${ARTEX_EGRESS_NET:-egress-net}
+    name: ${ALBTIK_EGRESS_NET:-egress-net}
     driver: bridge

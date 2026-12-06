@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/francesko004/AlbTik-Secutity/db"
 )
 
 // Every form below runs nmap, or may run it: a deny or ask argv rule on nmap

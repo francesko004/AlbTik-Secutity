@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/francesko004/AlbTik-Secutity/agent"
+	"github.com/francesko004/AlbTik-Secutity/db"
+	"github.com/francesko004/AlbTik-Secutity/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/google/uuid"
 )
@@ -53,7 +53,7 @@ func browserMCPProxy(args []string, env map[string]string) (proxy string, caCert
 // sharedBrowserMCPArgs rewrites the browser MCP's arguments to drive the shared
 // browser: launch options that no longer apply (headless, isolated profile, proxy,
 // a browser binary or profile of its own) are dropped, and --cdp-endpoint is set
-// to ARTEX's per-run authenticated CDP proxy endpoint.
+// to ALBTIK's per-run authenticated CDP proxy endpoint.
 func sharedBrowserMCPArgs(args []string, endpoint string) []string {
 	withValue := map[string]bool{
 		"--proxy-server": true, "--proxy-bypass": true, "--user-data-dir": true, "--cdp-endpoint": true,

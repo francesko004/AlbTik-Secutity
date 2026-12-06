@@ -21,14 +21,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/notify"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/francesko004/AlbTik-Secutity/agent"
+	"github.com/francesko004/AlbTik-Secutity/config"
+	"github.com/francesko004/AlbTik-Secutity/db"
+	"github.com/francesko004/AlbTik-Secutity/egress"
+	"github.com/francesko004/AlbTik-Secutity/guard"
+	"github.com/francesko004/AlbTik-Secutity/intercept"
+	"github.com/francesko004/AlbTik-Secutity/notify"
+	"github.com/francesko004/AlbTik-Secutity/sandbox"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -569,7 +569,7 @@ func (s *Server) runCommandTool(ctx context.Context, key string, execRaw json.Ra
 		}
 		sresp, serr := agent.ExecInSandbox(ctx, []string{"bash", "-c", cmd}, workDir, spec.TimeoutMs, env)
 		if serr != nil {
-			res = actool.Errorf(fmt.Sprintf("sandbox command tool failed (ARTEX_SANDBOX=required, no local fallback): %v", serr))
+			res = actool.Errorf(fmt.Sprintf("sandbox command tool failed (ALBTIK_SANDBOX=required, no local fallback): %v", serr))
 		} else {
 			out := sresp.Stdout
 			if sresp.Stderr != "" {
@@ -628,7 +628,7 @@ func (s *Server) runScriptTool(ctx context.Context, key string, execRaw json.Raw
 		// to block symlink escape) so large scripts/params never hit argv E2BIG.
 		sresp, serr := execScriptInSandbox(ctx, key, spec.Code, rawParams, workDir, spec.TimeoutMs, sessionEnv)
 		if serr != nil {
-			err = fmt.Errorf("sandbox script tool failed (ARTEX_SANDBOX=required, no local fallback): %w", serr)
+			err = fmt.Errorf("sandbox script tool failed (ALBTIK_SANDBOX=required, no local fallback): %w", serr)
 		} else {
 			body = sresp.Stdout
 			if sresp.Stderr != "" {
@@ -723,7 +723,7 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	if originErr != nil {
 		return actool.Errorf(originErr.Error()), nil
 	}
-	// ARTEX_SANDBOX=required: the request leaves from the panel process, not from
+	// ALBTIK_SANDBOX=required: the request leaves from the panel process, not from
 	// the task's worker container and its egress proxy. The task's egress policy,
 	// the one WebFetch enforces, applies here to the URL, to every redirect hop
 	// and to every connection (see sandboxHTTPTransport); a refusal is final,
@@ -755,7 +755,7 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	// in that mode. In required mode the sandbox policy checks the proxy dial.
 	if sbPolicy == nil {
 		if proxy := s.toolOwnProxy(spec); proxy != "" {
-			// The proxy is a direct hop: ARTEX dials it itself, so its pin binds
+			// The proxy is a direct hop: ALBTIK dials it itself, so its pin binds
 			// the addresses the approval resolved, not the name alone.
 			if res := intercept.GateRenderedURL(intercept.WithDirectHop(ctx), key, gateProxyURL(proxy)); res.Code != "" {
 				return actool.Errorf(guard.TargetBlockMessage(res)), nil
@@ -1182,8 +1182,8 @@ func execScriptInSandbox(ctx context.Context, key, code string, rawParams []byte
 	var nonce [8]byte
 	_, _ = rand.Read(nonce[:])
 	tag := hex.EncodeToString(nonce[:])
-	scriptName := ".artex-tool-" + tag + ".py"
-	paramsName := ".artex-tool-" + tag + ".json"
+	scriptName := ".albtik-tool-" + tag + ".py"
+	paramsName := ".albtik-tool-" + tag + ".json"
 
 	writeFile := func(name string, data []byte) error {
 		f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)

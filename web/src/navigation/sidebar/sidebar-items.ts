@@ -19,9 +19,11 @@ import {
   Send,
   Settings2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Target,
   Terminal,
+  Users,
   Wrench,
 } from "lucide-react";
 
@@ -46,6 +48,8 @@ interface NavItemBase {
   badge?: NavBadge;
   disabled?: boolean;
   newTab?: boolean;
+  /** Only show this item for users with this role. Empty = all roles can see. */
+  requiredRole?: string;
 }
 
 export interface NavMainLinkItem extends NavItemBase {
@@ -62,6 +66,8 @@ export type NavMainItem = NavMainLinkItem | NavMainParentItem;
 export interface NavGroup {
   id: number;
   label?: string;
+  /** Only show this group for users with this role. Empty = all roles. */
+  requiredRole?: string;
   items: NavMainItem[];
 }
 
@@ -86,6 +92,7 @@ export const sidebarItems: NavGroup[] = [
   {
     id: 2,
     label: t("System"),
+    requiredRole: "admin",
     items: [
       { id: "llm", title: t("LLM"), url: "/system/llm", icon: Brain },
       { id: "agents", title: t("Agent"), url: "/system/agents", icon: Bot },
@@ -98,6 +105,8 @@ export const sidebarItems: NavGroup[] = [
       { id: "asset-intercept", title: t("Asset Interception"), url: "/system/intercept/assets", icon: Ban },
       { id: "approvals", title: t("Approval Records"), url: "/system/intercept/approvals", icon: ClipboardList },
       { id: "logs", title: t("Logs"), url: "/system/logs", icon: ScrollText },
+      { id: "users", title: t("Users"), url: "/system/users", icon: Users },
+      { id: "license", title: t("License"), url: "/system/license", icon: ShieldCheck },
       { id: "settings", title: t("System Settings"), url: "/system/settings", icon: Settings2 },
     ],
   },

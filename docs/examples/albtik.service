@@ -1,16 +1,16 @@
 [Unit]
-Description=ARTEX application
+Description=ALBTIK application
 After=network.target
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
 Type=simple
-User=artex
-Group=artex
-WorkingDirectory=/opt/artex
-Environment=ARTEX_JWT_KEY_DIR=/opt/artex/keys
-ExecStart=/opt/artex/artex -addr 127.0.0.1:8787 -proxy 127.0.0.1:8788
+User=albtik
+Group=albtik
+WorkingDirectory=/opt/albtik
+Environment=ALBTIK_JWT_KEY_DIR=/opt/albtik/keys
+ExecStart=/opt/albtik/albtik -addr 127.0.0.1:8787 -proxy 127.0.0.1:8788
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=30s

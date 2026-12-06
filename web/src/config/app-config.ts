@@ -5,11 +5,11 @@ import packageJson from "../../package.json";
 const currentYear = new Date().getFullYear();
 
 export const APP_CONFIG = {
-  name: "ARTEX",
+  name: "ALBTIK",
   version: packageJson.version,
-  copyright: `© ${currentYear}, ARTEX.`,
+  copyright: `© ${currentYear}, ALBTIK CYBERSECURITY. All rights reserved.`,
   meta: {
-    title: t("ARTEX — Autonomous Penetration Testing Console"),
-    description: t("Console for the LLM-driven autonomous penetration testing system"),
+    title: t("ALBTIK CYBERSECURITY — Enterprise Penetration Testing Platform"),
+    description: t("Enterprise autonomous penetration testing platform powered by LLM-driven multi-agent offensive security"),
   },
 };

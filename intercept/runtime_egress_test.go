@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/francesko004/AlbTik-Secutity/db"
 )
 
 func TestRuntimeEgressDoesNotInterpretScriptData(t *testing.T) {

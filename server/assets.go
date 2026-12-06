@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/francesko004/AlbTik-Secutity/db"
 )
 
 // companyScopeInputs accepts both the new [{kind,value}] contract and the
@@ -112,6 +112,29 @@ func (s *Server) listCompanies(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	u := userFromCtx(r)
+
+	// Non-admins see only companies they are members of.
+	if u.Role != "admin" && u.UserID > 0 && s.m.pg != nil {
+		members, err := s.m.pg.GetUserCompanies(u.UserID)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		memberSet := make(map[int64]bool, len(members))
+		for _, m := range members {
+			memberSet[m.CompanyID] = true
+		}
+		filtered := make([]*db.CompanyWithScope, 0, len(members))
+		for _, c := range companies {
+			if memberSet[c.ID] {
+				filtered = append(filtered, c)
+			}
+		}
+		writeJSON(w, 200, filtered)
+		return
+	}
+
 	writeJSON(w, 200, companies)
 }
 
@@ -166,6 +189,14 @@ func (s *Server) createCompany(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(scopeErrs) > 0 {
 		out["scope_errors"] = scopeErrs
+	}
+	// Auto-assign the creating user as the company owner.
+	if s.m.pg != nil {
+		u := userFromCtx(r)
+		if u.UserID > 0 {
+			_, _ = s.m.pg.Exec(`UPDATE companies SET owner_user_id = $1 WHERE id = $2`, u.UserID, id)
+			_ = s.m.pg.AddCompanyMember(id, u.UserID, "owner")
+		}
 	}
 	writeJSON(w, 201, out)
 }

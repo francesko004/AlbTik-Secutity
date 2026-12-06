@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/Autumn-27/artex/server/perm"
+	"github.com/francesko004/AlbTik-Secutity/server/perm"
 )
 
 // apiMux is the /api/ mux plus the permission recorded for each pattern.
@@ -36,6 +36,7 @@ func (s *Server) handle(mux *apiMux, pattern string, p perm.Perm, h http.Handler
 //     paths by prefix (/api/auth/...), and a wildcard pattern such as
 //     "GET /api/{kind}/items" also matches /api/auth/items; this check keeps
 //     such a route behind a session.
+//   - perm.Admin: additionally requires the admin role in the session.
 //
 // Requests that match no pattern (404, 405) go to the mux unchanged.
 func (s *Server) requirePerm(mux *apiMux) http.Handler {
@@ -46,6 +47,16 @@ func (s *Server) requirePerm(mux *apiMux) http.Handler {
 			case perm.Authenticated:
 				if !s.sessionOK(extractToken(r)) {
 					writeErr(w, 401, "Unauthorized")
+					return
+				}
+			case perm.Admin:
+				if !s.sessionOK(extractToken(r)) {
+					writeErr(w, 401, "Unauthorized")
+					return
+				}
+				u := userFromCtx(r)
+				if u.Role != "admin" {
+					writeErr(w, 403, "Admin access required")
 					return
 				}
 			default:

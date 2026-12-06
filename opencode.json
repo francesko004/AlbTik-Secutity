@@ -1,0 +1,50 @@
+
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  "model": "featherless/deepseek-v4-pro",
+
+  "providers": {
+    "featherless": {
+      "name": "Featherless AI",
+      "package": "@opencode/ai/providers/openai-compatible",
+
+      "settings": {
+        "baseURL": "https://api.featherless.ai/v1",
+        "apiKey": "{env:FEATHERLESS_API_KEY}"
+      },
+
+      "models": {
+        "deepseek-v4-pro": {
+          "name": "DeepSeek V4 Pro",
+          "modelID": "deepseek-ai/DeepSeek-V4-Pro",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"]
+          }
+        },
+
+        "qwen3-coder-next": {
+          "name": "Qwen3 Coder Next",
+          "modelID": "Qwen/Qwen3-Coder-Next",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"]
+          }
+        },
+
+        "qwen3-6-27b": {
+          "name": "Qwen3.6 27B",
+          "modelID": "Qwen/Qwen3.6-27B",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-const TOKEN_KEY = "artex_token";
+const TOKEN_KEY = "albtik_token";
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (seconds)
 
 export interface CurrentUser {
@@ -48,7 +48,9 @@ export const auth = {
     clearTokenCookie();
   },
 
-  // Parse the current user from the JWT payload's sub field; display only, no signature verification.
+  // Parse the current user from the JWT payload. Display only — no signature
+  // verification. Reads uid, uname, and role claims from the multi-user token;
+  // falls back to the legacy sub field for compatibility.
   getCurrentUser(): CurrentUser | null {
     const token = this.getToken();
     if (!token) return null;
@@ -57,8 +59,10 @@ export const auth = {
       if (parts.length !== 3) return null;
       // base64url → base64
       const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-      const username: string = payload.sub ?? "ARTEX";
-      return { id: "1", name: username, username, email: "", avatar: "", role: "operator" };
+      const id: string = String(payload.uid ?? payload.sub ?? "0");
+      const username: string = payload.uname ?? payload.sub ?? "ALBTIK";
+      const role: string = payload.role ?? "operator";
+      return { id, name: username, username, email: "", avatar: "", role };
     } catch {
       return null;
     }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/francesko004/AlbTik-Secutity/db"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -36,7 +36,7 @@ func capabilityStrictEnabled() bool {
 	case 2:
 		return true
 	default:
-		return os.Getenv("ARTEX_CAPABILITY_STRICT") == "1"
+		return os.Getenv("ALBTIK_CAPABILITY_STRICT") == "1"
 	}
 }
 

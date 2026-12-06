@@ -18,16 +18,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	pgdb "github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/enrich"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
-	"github.com/Autumn-27/artex/traffic"
-	"github.com/Autumn-27/artex/traffic/rewrite"
+	"github.com/francesko004/AlbTik-Secutity/agent"
+	"github.com/francesko004/AlbTik-Secutity/config"
+	pgdb "github.com/francesko004/AlbTik-Secutity/db"
+	"github.com/francesko004/AlbTik-Secutity/egress"
+	"github.com/francesko004/AlbTik-Secutity/enrich"
+	"github.com/francesko004/AlbTik-Secutity/guard"
+	"github.com/francesko004/AlbTik-Secutity/intercept"
+	"github.com/francesko004/AlbTik-Secutity/sandbox"
+	"github.com/francesko004/AlbTik-Secutity/traffic"
+	"github.com/francesko004/AlbTik-Secutity/traffic/rewrite"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -278,7 +278,7 @@ type Manager struct {
 	rewriteMu     sync.Mutex
 	rewriteSet    atomic.Pointer[rewrite.Set]
 	rewriteErrors rewrite.ErrorLog
-	// Capture-proxy constrained Go tampering hooks (P4.2), behind ARTEX_TAMPER_HOOKS_ENABLED.
+	// Capture-proxy constrained Go tampering hooks (P4.2), behind ALBTIK_TAMPER_HOOKS_ENABLED.
 	hookMu       sync.Mutex
 	hookSet      atomic.Pointer[traffic.HookSet]
 	hookLoadErrs map[int64]string
@@ -339,7 +339,7 @@ const (
 	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
 	settingNoaCompaction = "noa_compaction"
 	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
-	// ARTEX_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
+	// ALBTIK_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
 	// settingTriageProfile names an llm_profiles row that serves the decision-model
 	// (/v1/systemone) contract: the triage client for closed-list judgements such as
@@ -435,8 +435,8 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	// cmd/artex runs this before the isolation self-test and fails the start on
-	// an error unless the operator opts out (ARTEX_ALLOW_UNISOLATED=1), as for the
+	// cmd/albtik runs this before the isolation self-test and fails the start on
+	// an error unless the operator opts out (ALBTIK_ALLOW_UNISOLATED=1), as for the
 	// key directory. Here it covers every other way a Manager is built, and only
 	// logs: the start decision is made there.
 	if err := LockDownPrivateDataDirs(dir); err != nil {
@@ -532,7 +532,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		if tr != nil {
 			m.traffic = tr
 			m.reloadRewriteRules() // in place before the proxy accepts a connection
-			m.reloadTamperHooks()  // opt-in behind ARTEX_TAMPER_HOOKS_ENABLED=1
+			m.reloadTamperHooks()  // opt-in behind ALBTIK_TAMPER_HOOKS_ENABLED=1
 			if err := m.traffic.SetUpstreamProxy(m.globalProxy); err != nil {
 				// Neither the stored value nor err (which quotes it) is logged: both
 				// can carry the proxy credentials.

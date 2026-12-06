@@ -85,6 +85,7 @@ type User struct {
 	DisplayName  string     `json:"display_name"`
 	Email        *string    `json:"email,omitempty"`
 	PasswordHash string     `json:"-"`
+	Role         string     `json:"role"`
 	Source       string     `json:"source"`
 	IsBreakGlass bool       `json:"is_break_glass"`
 	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
@@ -94,22 +95,23 @@ type User struct {
 }
 
 // NewUser holds the fields CreateUser writes. An empty PasswordHash stores
-// NULL; an empty Source means local. The break-glass flag is set only by the
-// migration seed, never through this API.
+// NULL; an empty Source means local; an empty Role defaults to "operator".
+// The break-glass flag is set only by the migration seed, never through this API.
 type NewUser struct {
 	Username     string
 	DisplayName  string
 	Email        *string
 	PasswordHash string
+	Role         string
 	Source       string
 }
 
-const userCols = `id, username, display_name, email, COALESCE(password_hash, ''), source, is_break_glass, disabled_at, created_at, updated_at, last_login_at`
+const userCols = `id, username, display_name, email, COALESCE(password_hash, ''), role, source, is_break_glass, disabled_at, created_at, updated_at, last_login_at`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.PasswordHash, &u.Source,
-		&u.IsBreakGlass, &u.DisabledAt, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.PasswordHash, &u.Role,
+		&u.Source, &u.IsBreakGlass, &u.DisabledAt, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt); err != nil {
 		return nil, err
 	}
 	return &u, nil
@@ -148,12 +150,16 @@ func (d *DB) CreateUser(n NewUser) (*User, error) {
 	if source == "" {
 		source = UserSourceLocal
 	}
+	role := n.Role
+	if role == "" {
+		role = "operator"
+	}
 	if n.PasswordHash != "" && source != UserSourceLocal {
 		return nil, fmt.Errorf("%w: only a local user can have a password", ErrUserInvalid)
 	}
-	u, err := scanUser(d.QueryRow(`INSERT INTO users (username, display_name, email, password_hash, source)
-VALUES ($1, $2, $3, NULLIF($4, ''), $5)
-RETURNING `+userCols, username, n.DisplayName, n.Email, n.PasswordHash, source))
+	u, err := scanUser(d.QueryRow(`INSERT INTO users (username, display_name, email, password_hash, role, source)
+VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6)
+RETURNING `+userCols, username, n.DisplayName, n.Email, n.PasswordHash, role, source))
 	if userUniqueViolation(err, "uq_users_username_lower") {
 		return nil, ErrUsernameTaken
 	}
@@ -370,4 +376,69 @@ func (d *DB) DeleteExpiredSessions() (int64, error) {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// SetUserLastLogin bumps last_login_at for the given user. Best-effort: a
+// failure is logged, not returned.
+func (d *DB) SetUserLastLogin(userID int64) error {
+	_, err := d.Exec(`UPDATE users SET last_login_at = now() WHERE id = $1`, userID)
+	return err
+}
+
+// ListUsers returns all non-disabled users, ordered by username.
+// Password hashes are never included.
+func (d *DB) ListUsers() ([]User, error) {
+	const cols = `id, username, display_name, email, '' as password_hash, role, source, is_break_glass, disabled_at, created_at, updated_at, last_login_at`
+	rows, err := d.Query(`SELECT ` + cols + ` FROM users WHERE disabled_at IS NULL ORDER BY username`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var users []User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, *u)
+	}
+	return users, rows.Err()
+}
+
+// UpdateUserPasswordHashForBreakGlass writes a bcrypt hash into the break-glass
+// user row. Used during initial password setup so the multi-user login path has
+// a password to validate against.
+func (d *DB) UpdateUserPasswordHashForBreakGlass(hash string) error {
+	_, err := d.Exec(`UPDATE users SET password_hash = $1, updated_at = now()
+WHERE is_break_glass AND source = 'local'`, hash)
+	return err
+}
+
+// MigratePasswordHashToUsers reads auth.password_hash from settings and writes
+// it into the break-glass user's password_hash column. Safe to call multiple
+// times: no-op after the hash is already present.
+// Returns true when the hash was migrated.
+func (d *DB) MigratePasswordHashToUsers() (bool, error) {
+	hash, ok, err := d.GetSetting("auth.password_hash")
+	if err != nil {
+		return false, err
+	}
+	if !ok || hash == "" {
+		return false, nil
+	}
+	// Only migrate if the break-glass user has no password hash yet.
+	var existing sql.NullString
+	err = d.QueryRow(`SELECT password_hash FROM users WHERE is_break_glass AND source = 'local' LIMIT 1`).Scan(&existing)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if existing.Valid && existing.String != "" {
+		return false, nil // Already migrated.
+	}
+	_, err = d.Exec(`UPDATE users SET password_hash = $1, updated_at = now()
+WHERE is_break_glass AND source = 'local' AND password_hash IS NULL`, hash)
+	return err == nil, err
 }

@@ -42,6 +42,7 @@ import type {
 
 interface NavMainProps {
   readonly items: readonly NavGroup[];
+  readonly userRole?: string;
 }
 interface NavItemProps {
   readonly item: NavMainItem;
@@ -86,7 +87,18 @@ function hasSubItems(item: NavMainItem): item is NavMainParentItem {
   return Boolean(item.subItems?.length);
 }
 
-export function NavMain({ items }: NavMainProps) {
+export function NavMain({ items, userRole }: NavMainProps) {
+  // Filter groups and items by role: admins see everything; others only see
+  // items without a requiredRole or matching their role.
+  const filtered = items
+    .filter((group) => !group.requiredRole || userRole === "admin" || group.requiredRole === userRole)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.requiredRole || userRole === "admin" || item.requiredRole === userRole,
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
   const rawPath = usePathname();
   // Route segments contain Chinese, so the pathname may be percent-encoded; decode it before comparing against nav urls so highlighting hits.
   const path = (() => {
@@ -115,7 +127,7 @@ export function NavMain({ items }: NavMainProps) {
 
   return (
     <>
-      {items.map((group) => (
+      {filtered.map((group) => (
         <SidebarGroup key={group.id}>
           {group.label && (
             <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">

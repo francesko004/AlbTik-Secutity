@@ -793,3 +793,44 @@ LIMIT 1`, normalized).Scan(&cid)
 	}
 	return nil, nil
 }
+
+// ListCompaniesSimple returns all companies without scope data. Convenience
+// wrapper around the CompanyStore.
+func (d *DB) ListCompaniesSimple() ([]Company, error) {
+	rows, err := d.Query(`SELECT id, name, nkey, logo, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM companies ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var companies []Company
+	for rows.Next() {
+		var c Company
+		if err := rows.Scan(&c.ID, &c.Name, &c.NKey, &c.Logo, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		companies = append(companies, c)
+	}
+	return companies, rows.Err()
+}
+
+// GetCompaniesByIDs returns companies matching the given IDs without scope data.
+func (d *DB) GetCompaniesByIDs(ids []int64) ([]Company, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	query := `SELECT id, name, nkey, logo, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM companies WHERE id = ANY($1) ORDER BY name`
+	rows, err := d.Query(query, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var companies []Company
+	for rows.Next() {
+		var c Company
+		if err := rows.Scan(&c.ID, &c.Name, &c.NKey, &c.Logo, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		companies = append(companies, c)
+	}
+	return companies, rows.Err()
+}

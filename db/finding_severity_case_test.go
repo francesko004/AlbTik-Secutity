@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Autumn-27/artex/notify"
+	"github.com/francesko004/AlbTik-Secutity/notify"
 )
 
 // A model can write the severity of report_finding as "High" or " critical ".

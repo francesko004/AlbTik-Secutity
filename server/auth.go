@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -22,7 +23,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/Autumn-27/artex/config"
+	"github.com/francesko004/AlbTik-Secutity/config"
 )
 
 const (
@@ -68,12 +69,12 @@ func validatePassword(pw string) string {
 }
 
 // jwtLegacyBaseDir is the second legacy key location (the executable's directory,
-// where releases before ARTEX_JWT_KEY_DIR wrote the key). A var so tests can point it
+// where releases before ALBTIK_JWT_KEY_DIR wrote the key). A var so tests can point it
 // at a temp dir.
 var jwtLegacyBaseDir = config.BaseDir
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
-// ARTEX_JWT_KEY_DIR (the /app/keys volume in Docker) or the project base dir, NOT
+// ALBTIK_JWT_KEY_DIR (the /app/keys volume in Docker) or the project base dir, NOT
 // the browsable workspace root (dataDir) — the signing key must never be
 // listable/downloadable via the file manager. When keyDir/jwt.key is missing, a key
 // at dataDir/jwt.key, then at BaseDir()/jwt.key, is migrated (key preserved, so
@@ -179,35 +180,69 @@ func samePath(a, b string) bool {
 // jwtIssuer and jwtAudience go into every new session token. Tokens issued
 // before they were added carry neither claim and are still accepted.
 const (
-	jwtIssuer   = "artex"
-	jwtAudience = "artex-api"
+	jwtIssuer   = "albtik"
+	jwtAudience = "albtik-api"
 )
 
-// sessionClaims carries the password version the token was signed under.
-// Two changes in the same second get different versions, so a cutoff based on
-// the issued-at second cannot leave the older token valid.
+// sessionClaims carries the user identity and password version the token was
+// signed under. Two password changes in the same second get different versions,
+// so a cutoff based on the issued-at second cannot leave the older token valid.
 type sessionClaims struct {
-	Pwd int64 `json:"pwd"`
+	Pwd      int64  `json:"pwd"`
+	UserID   int64  `json:"uid"`
+	Username string `json:"uname"`
+	Role     string `json:"role"`
 	jwt.RegisteredClaims
 }
 
-// signJWT issues a 7-day HS256 token for user ARTEX at password version 0.
-func signJWT(key []byte) (string, error) {
-	return signJWTVersion(key, 0)
+// sessionUser is extracted from a validated JWT and carried through the request
+// context. Zero-value means no session was established.
+type sessionUser struct {
+	UserID   int64
+	Username string
+	Role     string
 }
 
-// signJWTVersion issues a 7-day HS256 token bound to a password version.
-func signJWTVersion(key []byte, version int64) (string, error) {
+type ctxKey string
+
+const ctxSessionUser ctxKey = "session_user"
+
+// userFromCtx returns the session user stored in the request context, or the
+// zero value when the request is unauthenticated.
+func userFromCtx(r *http.Request) sessionUser {
+	if u, ok := r.Context().Value(ctxSessionUser).(sessionUser); ok {
+		return u
+	}
+	return sessionUser{}
+}
+
+// signJWT issues a 7-day HS256 token for the break-glass admin user at password
+// version 0. Used at initial setup before multi-user login is wired.
+func signJWT(key []byte) (string, error) {
+	return signJWTUser(key, 0, 0, "ALBTIK", "admin")
+}
+
+// signJWTUser issues a 7-day HS256 token for a specific user identity.
+func signJWTUser(key []byte, version int64, userID int64, username, role string) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, sessionClaims{
-		Pwd: version,
+		Pwd:      version,
+		UserID:   userID,
+		Username: username,
+		Role:     role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    jwtIssuer,
 			Audience:  jwt.ClaimStrings{jwtAudience},
-			Subject:   "ARTEX",
+			Subject:   username,
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(jwtTTL)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}).SignedString(key)
+}
+
+// signJWTVersion issues a 7-day HS256 token for the break-glass user bound to
+// a password version. Kept for backward compatibility during the transition.
+func signJWTVersion(key []byte, version int64) (string, error) {
+	return signJWTUser(key, version, 0, "ALBTIK", "admin")
 }
 
 // parseSessionJWT returns the claims of tokenStr when it is a valid,
@@ -299,7 +334,7 @@ func (s *Server) approver(r *http.Request) string {
 // carry reusable session credentials, including for SSE. A cookie is never a
 // session either: the browser attaches cookies to requests a foreign page makes,
 // while a bearer token is put there by the caller. The console sends the bearer
-// header on every API call; its artex_token cookie only tells the Next.js
+// header on every API call; its albtik_token cookie only tells the Next.js
 // route guard (web/src/proxy.ts) that a login happened.
 func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
@@ -365,6 +400,8 @@ func isLoopbackHost(host string) bool {
 // /api/auth/*, /api/health and /api/ready are exempt. The session is only ever
 // the bearer token (extractToken), so a foreign page cannot act with the
 // operator's session through a cookie the browser attaches on its own.
+// On success, the session user (id, username, role) is stored in the request
+// context and accessible via userFromCtx(r).
 func (s *Server) requireAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -377,11 +414,22 @@ func (s *Server) requireAuth(h http.Handler) http.Handler {
 			writeErr(w, 401, "Unauthorized")
 			return
 		}
+		claims, ok := parseSessionJWT(tok, s.jwtKey)
+		if !ok {
+			writeErr(w, 401, "token is invalid or expired")
+			return
+		}
 		if !s.sessionOK(tok) {
 			writeErr(w, 401, "token is invalid or expired")
 			return
 		}
-		h.ServeHTTP(w, r)
+		// Inject session user into request context.
+		ctx := context.WithValue(r.Context(), ctxSessionUser, sessionUser{
+			UserID:   claims.UserID,
+			Username: claims.Username,
+			Role:     claims.Role,
+		})
+		h.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -497,6 +545,7 @@ func (s *Server) checkSetupToken(got string) bool {
 
 // POST /api/auth/init — sets the password for the first time; rejected if already set.
 // Requires the setup token from the server log.
+// Writes the hash to both the settings table (legacy) and the break-glass user (new).
 func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	pg := s.pg(w)
 	if pg == nil {
@@ -533,10 +582,10 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "Password encryption failed")
 		return
 	}
+	hashStr := string(hash)
 	// The hash and version commit in one transaction. ON CONFLICT DO NOTHING on the
 	// hash keeps the first password: the GetSetting above is only a fast-fail path.
-	// bcrypt runs tens of milliseconds, another request may set the password meanwhile, and the read check itself can fail under an outage.
-	version, inserted, err := pg.InsertPassword(s.passwordHashKey(), string(hash), s.passwordVersionKey())
+	version, inserted, err := pg.InsertPassword(s.passwordHashKey(), hashStr, s.passwordVersionKey())
 	if err != nil {
 		writeErr(w, 500, "Save failed: "+err.Error())
 		return
@@ -545,11 +594,15 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "Password is already set")
 		return
 	}
+	// Also write the hash to the break-glass user for multi-user login.
+	if err := pg.UpdateUserPasswordHashForBreakGlass(hashStr); err != nil {
+		log.Printf("[auth] password set in settings but failed to update break-glass user: %v", err)
+	}
 	s.setupMu.Lock()
 	s.setupToken = ""
 	s.setupMu.Unlock()
 	s.applyPasswordVersion(version)
-	tok, err := signJWTVersion(s.jwtKey, version)
+	tok, err := signJWTUser(s.jwtKey, version, 0, "ALBTIK", "admin")
 	if err != nil {
 		writeErr(w, 500, "token generation failed")
 		return
@@ -612,12 +665,26 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "Password encryption failed")
 		return
 	}
+	newHashStr := string(newHash)
 	// Hash and version commit together. A failed write returns 500 and leaves
 	// the previous session valid. This response has no replacement token.
-	version, err := pg.RotatePassword(s.passwordHashKey(), string(newHash), s.passwordVersionKey())
+	version, err := pg.RotatePassword(s.passwordHashKey(), newHashStr, s.passwordVersionKey())
 	if err != nil {
 		writeErr(w, 500, "Save failed: "+err.Error())
 		return
+	}
+	// Also update the password hash on the user row so multi-user login sees
+	// the new password immediately.
+	user := userFromCtx(r)
+	if user.UserID > 0 {
+		if _, err := pg.SetUserPassword(user.UserID, newHashStr); err != nil {
+			log.Printf("[auth] password rotated in settings but failed to update user %d: %v", user.UserID, err)
+		}
+	} else {
+		// Fallback: update the break-glass user (setup/legacy sessions).
+		if err := pg.UpdateUserPasswordHashForBreakGlass(newHashStr); err != nil {
+			log.Printf("[auth] password rotated but failed to update break-glass user: %v", err)
+		}
 	}
 	s.passwordChangeReset(r)
 	s.applyPasswordVersion(version)
@@ -654,9 +721,14 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 // login is authLogin past the data-source check; getSetting is pg.GetSetting,
-// a parameter so tests can run it without PostgreSQL. Every attempt counts
-// against the caller's IP (s.loginLimit, keyed by clientIP) and a successful
-// one clears it. There is no per-account lockout and no password length check here.
+// a parameter so tests can run it with a custom settings function. Every attempt
+// counts against the caller's IP (s.loginLimit, keyed by clientIP) and a
+// successful one clears it. There is no per-account lockout and no password
+// length check here.
+//
+// Login reads from the users table (multi-user) when pg is available. Falls
+// back to the legacy settings-based check for the break-glass admin when the
+// DB is nil (tests) or the users table has no password hash yet.
 func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(string) (string, bool, error)) {
 	ip := clientIP(r, s.trustedProxies)
 	if wait := s.loginLimit.allow(ip); wait > 0 {
@@ -673,23 +745,74 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		writeErr(w, 400, "Invalid request format")
 		return
 	}
-	if req.Username != "ARTEX" {
+	if req.Username == "" || req.Password == "" {
 		writeErr(w, 401, "Incorrect username or password")
 		return
 	}
-	hash, ok, err := getSetting(s.passwordHashKey())
-	if err != nil {
-		writeErr(w, 503, errDataSourceUnavailable)
-		return
+
+	// Try multi-user path via the users table. Fall back to legacy single-user
+	// when the DB handle is unavailable (tests) or the user has no local hash.
+	var userID int64
+	var username, role string
+
+	if s.m != nil && s.m.pg != nil {
+		pg := s.m.pg
+		user, err := pg.GetUserByUsername(req.Username)
+		if err != nil {
+			writeErr(w, 503, errDataSourceUnavailable)
+			return
+		}
+		if user != nil && user.DisabledAt == nil && user.PasswordHash != "" {
+			if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+				writeErr(w, 401, "Incorrect username or password")
+				return
+			}
+			userID = user.ID
+			username = user.Username
+			role = user.Role
+			if role == "" {
+				role = "operator"
+			}
+			// Update last login timestamp (best-effort).
+			_ = pg.SetUserLastLogin(user.ID)
+		} else if user != nil && user.IsBreakGlass {
+			// Break-glass user without local hash — fall through to legacy check.
+		} else if req.Username != "ALBTIK" {
+			// Non-ALBTIK username, no valid user — reject.
+			writeErr(w, 401, "Incorrect username or password")
+			return
+		}
 	}
-	if !ok || hash == "" {
-		writeErr(w, 403, "Password not initialized; set a password first")
-		return
+
+	// Legacy fallback: check against the settings table password hash.
+	if userID == 0 {
+		if req.Username != "ALBTIK" {
+			writeErr(w, 401, "Incorrect username or password")
+			return
+		}
+		hash, ok, err := getSetting(s.passwordHashKey())
+		if err != nil {
+			writeErr(w, 503, errDataSourceUnavailable)
+			return
+		}
+		if !ok || hash == "" {
+			writeErr(w, 403, "Password not initialized; set a password first")
+			return
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
+			writeErr(w, 401, "Incorrect username or password")
+			return
+		}
+		username = "ALBTIK"
+		role = "admin"
+		if s.m != nil && s.m.pg != nil {
+			// Migrate the hash to the users table for the next login.
+			if _, err := s.m.pg.MigratePasswordHashToUsers(); err != nil {
+				log.Printf("[auth] background password hash migration failed: %v", err)
+			}
+		}
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
-		writeErr(w, 401, "Incorrect username or password")
-		return
-	}
+
 	s.loginLimit.reset(ip)
 	if s.pwdState.Load() == pwdUnreadable {
 		s.loadPasswordVersion()
@@ -698,7 +821,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		writeErr(w, 503, errDataSourceUnavailable)
 		return
 	}
-	tok, err := signJWTVersion(s.jwtKey, s.pwdVersion.Load())
+	tok, err := signJWTUser(s.jwtKey, s.pwdVersion.Load(), userID, username, role)
 	if err != nil {
 		writeErr(w, 500, "token generation failed")
 		return

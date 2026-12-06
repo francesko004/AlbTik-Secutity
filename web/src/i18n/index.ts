@@ -12,17 +12,19 @@
 
 import fr from "./locales/fr.json";
 import ptBR from "./locales/pt-BR.json";
+import sq from "./locales/sq.json";
 import tr from "./locales/tr.json";
 import vi from "./locales/vi.json";
 import zhCN from "./locales/zh-CN.json";
 
-export type Locale = "tr" | "en" | "fr" | "pt-BR" | "zh-CN" | "vi";
+export type Locale = "sq" | "tr" | "en" | "fr" | "pt-BR" | "zh-CN" | "vi";
 
 // Used when nothing is saved and the browser language is not one of LOCALES,
 // and for the static prerender, which has no browser.
-export const DEFAULT_LOCALE: Locale = "en";
+export const DEFAULT_LOCALE: Locale = "sq";
 
 export const LOCALES: { code: Locale; label: string }[] = [
+  { code: "sq", label: "Shqip" },
   { code: "tr", label: "Türkçe" },
   { code: "en", label: "English" },
   { code: "fr", label: "Français" },
@@ -31,9 +33,10 @@ export const LOCALES: { code: Locale; label: string }[] = [
   { code: "vi", label: "Tiếng Việt" },
 ];
 
-const STORAGE_KEY = "artex.locale";
+const STORAGE_KEY = "albtik.locale";
 
 const DICTIONARIES: Record<Locale, Record<string, string>> = {
+  sq: sq as Record<string, string>,
   tr: tr as Record<string, string>,
   en: {},
   fr: fr as Record<string, string>,
@@ -43,6 +46,7 @@ const DICTIONARIES: Record<Locale, Record<string, string>> = {
 };
 
 const INTL_LOCALES: Record<Locale, string> = {
+  sq: "sq-AL",
   tr: "tr-TR",
   en: "en-US",
   fr: "fr-FR",
